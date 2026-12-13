@@ -2,6 +2,12 @@
 
 Microservicio de catálogo de productos (NestJS) desplegado en **Kubernetes (GKE)** con un **chart de Helm** y entregado de forma **GitOps** por **ArgoCD**. Cada commit en `main` dispara **GitHub Actions**, que prueba el código, publica la imagen y actualiza el chart; ArgoCD detecta ese commit y despliega en los entornos **dev** y **prod** sin intervención manual.
 
+| Entorno | URL pública |
+|---|---|
+| Producción | https://catalogo.leostack.cloud/health |
+| Desarrollo | https://catalogo-dev.leostack.cloud/health |
+| ArgoCD | https://argocd.leostack.cloud |
+
 Trabajo de la Unidad 3 de **Arquitectura de Software I** (EFIN-ARSW20266), Maestría en Arquitectura de Software, Universidad de La Sabana.
 
 **Autor:** Jharvey Leonardo Valderrama Sepúlveda
@@ -27,7 +33,14 @@ flowchart LR
     subgraph K8S [GKE]
         argo[ArgoCD] -->|helm template + apply| d[catalogo-dev<br/>1 réplica]
         argo --> p[catalogo-prod<br/>2-4 réplicas + HPA]
+        argo --> cf[cloudflared<br/>2 réplicas]
     end
+
+    user[Usuarios] -->|catalogo.leostack.cloud<br/>argocd.leostack.cloud| edge[Cloudflare]
+    edge -->|túnel saliente| cf
+    cf --> p
+    cf --> d
+    cf --> argo
 
     argo -->|revisa cada 60 s| gh
     reg -.->|pull de la imagen| d
@@ -53,7 +66,8 @@ El pipeline **nunca toca el clúster**: su último paso es un commit. ArgoCD, qu
 │   └── templates/               # deployment, service, configmap, hpa, helpers
 ├── argocd/
 │   ├── instalacion-values.yaml  # configuración de la instalación de ArgoCD
-│   └── apps/                    # Applications de ArgoCD: catalogo-dev y catalogo-prod
+│   └── apps/                    # Applications: catalogo-dev, catalogo-prod y cloudflared
+├── infra/cloudflared/           # Cloudflare Tunnel dentro del clúster
 └── .github/workflows/ci-cd.yml  # pipeline CI/CD
 ```
 
@@ -135,6 +149,18 @@ Cada [Application](argocd/apps) apunta a este repositorio (rama `main`, ruta `he
 - **`prune`**: borra del clúster lo que se quita del repositorio.
 - **`selfHeal`**: revierte cualquier cambio hecho a mano con `kubectl`.
 
+### Exposición con Cloudflare Tunnel
+
+[`infra/cloudflared`](infra/cloudflared) despliega dos réplicas de `cloudflared` dentro del clúster, también administradas por ArgoCD (Application `cloudflared`). El conector abre una conexión **saliente** hacia Cloudflare, así que el clúster no necesita LoadBalancer, Ingress ni IP pública, y el tráfico llega con TLS gestionado por Cloudflare.
+
+| Hostname público | Service interno |
+|---|---|
+| `catalogo.leostack.cloud` | `catalogo.catalogo-prod.svc.cluster.local:80` |
+| `catalogo-dev.leostack.cloud` | `catalogo.catalogo-dev.svc.cluster.local:80` |
+| `argocd.leostack.cloud` | `argocd-server.argocd.svc.cluster.local:80` |
+
+El token del túnel no está en el repositorio: vive en un Secret creado una sola vez (`kubectl -n cloudflared create secret generic cloudflared-token --from-literal=token=<TOKEN>`).
+
 ## 5. Pipeline CI/CD · GitHub Actions
 
 [`.github/workflows/ci-cd.yml`](.github/workflows/ci-cd.yml):
@@ -153,8 +179,7 @@ Flujo completo de un cambio:
 4. Kubernetes hace *rolling update*; `/health` ya responde con la versión nueva.
 
 ```bash
-kubectl -n catalogo-prod port-forward svc/catalogo 8080:80
-curl http://localhost:8080/health
+curl https://catalogo.leostack.cloud/health
 # {"status":"ok","version":"<commit>","entorno":"prod",...}
 ```
 
@@ -165,10 +190,11 @@ curl http://localhost:8080/health
 - **GitOps *pull* en lugar de *push*.** El pipeline no necesita credenciales del clúster; solo escribe en Git. El estado deseado está versionado y es auditable.
 - **Un chart, varios entornos.** El mismo chart se despliega en dev y prod; las diferencias viven en archivos de valores pequeños y explícitos.
 - **La imagen se construye una vez.** El mismo tag se promueve a ambos entornos, así lo que se probó es exactamente lo que se despliega.
+- **Cloudflare Tunnel en lugar de LoadBalancer.** Sin puertos abiertos ni IP pública en el clúster; el conector es un Deployment más, versionado y sincronizado por ArgoCD.
 - **GitHub Container Registry.** Vive junto al código y se autentica con el `GITHUB_TOKEN` del workflow, sin llaves adicionales.
 
 **Mejoras posibles:** promoción manual o por pull request a prod (hoy ambos entornos se actualizan juntos), webhook de GitHub hacia ArgoCD para no esperar el sondeo, *ApplicationSet* para generar las Applications por entorno y firma de imágenes.
 
 ## Tecnologías
 
-Docker · Kubernetes (GKE) · Helm 3 · ArgoCD · GitHub Actions · GitHub Container Registry · NestJS 12 · Node.js 24 · Vitest
+Docker · Kubernetes (GKE) · Helm 3 · ArgoCD · Cloudflare Tunnel · GitHub Actions · GitHub Container Registry · NestJS 12 · Node.js 24 · Vitest
