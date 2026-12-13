@@ -1,0 +1,99 @@
+# Pipeline CI/CD del microservicio de catálogo.
+#   - Pull request a main: solo pruebas.
+#   - Push a main: pruebas -> imagen en GHCR -> actualiza el tag en el chart de Helm.
+# El último paso es un commit en el repositorio; ArgoCD lo detecta y despliega,
+# así que el pipeline nunca necesita credenciales del clúster (modelo GitOps "pull").
+name: CI/CD
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+# Evita que dos despliegues escriban el chart al mismo tiempo
+concurrency:
+  group: ci-cd-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  IMAGEN: ghcr.io/${{ github.repository }}
+
+jobs:
+  pruebas:
+    name: Lint, build y pruebas
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run build
+      - run: npm test
+      - run: npm run test:e2e
+
+  imagen:
+    name: Construir y publicar imagen
+    needs: pruebas
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write   # publicar en GitHub Container Registry
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+
+      # El hash corto del commit identifica la imagen y queda trazable en Git
+      - id: tag
+        run: echo "tag=${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: |
+            ${{ env.IMAGEN }}:${{ steps.tag.outputs.tag }}
+            ${{ env.IMAGEN }}:latest
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+
+  despliegue:
+    name: Actualizar chart (GitOps)
+    needs: imagen
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write   # commit del nuevo tag en main
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fijar el tag de la imagen en values.yaml
+        env:
+          TAG: ${{ needs.imagen.outputs.tag }}
+        run: |
+          # Solo la línea "  tag:" de la sección image (dos espacios de sangría)
+          sed -i "s|^  tag: .*|  tag: \"${TAG}\"|" helm/catalogo/values.yaml
+          grep -n '^  tag:' helm/catalogo/values.yaml
+
+      - name: Commit y push
+        env:
+          TAG: ${{ needs.imagen.outputs.tag }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add helm/catalogo/values.yaml
+          # Los commits hechos con GITHUB_TOKEN no vuelven a disparar el workflow
+          git commit -m "Despliega la imagen ${TAG}" || { echo "Sin cambios"; exit 0; }
+          git push

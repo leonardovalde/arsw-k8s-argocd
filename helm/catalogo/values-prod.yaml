@@ -1,0 +1,20 @@
+# Override de producción: alta disponibilidad y autoescalado por CPU
+replicaCount: 2
+
+app:
+  entorno: prod
+  logLevel: warn
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 96Mi
+  limits:
+    cpu: 500m
+    memory: 256Mi
+
+autoscaling:
+  enabled: true
+  minReplicas: 2
+  maxReplicas: 4
+  targetCPUUtilizationPercentage: 70

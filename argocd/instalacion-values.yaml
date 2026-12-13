@@ -1,0 +1,17 @@
+# Instalación de ArgoCD con Helm, ajustada a un clúster pequeño:
+#   helm upgrade --install argocd argo/argo-cd -n argocd --create-namespace -f argocd/instalacion-values.yaml
+configs:
+  cm:
+    # Revisa el repositorio cada 60 s (por defecto 180 s) para detectar commits más rápido
+    timeout.reconciliation: 60s
+  params:
+    # La interfaz se usa con port-forward; sin TLS propio dentro del clúster
+    server.insecure: true
+
+# Componentes que este proyecto no usa
+dex:
+  enabled: false            # inicio de sesión con proveedores externos
+notifications:
+  enabled: false
+applicationSet:
+  enabled: false

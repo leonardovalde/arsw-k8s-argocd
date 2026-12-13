@@ -1,0 +1,5 @@
+Catálogo desplegado en el entorno "{{ .Values.app.entorno }}" con la imagen {{ .Values.image.repository }}:{{ .Values.image.tag }}
+
+Para probarlo:
+  kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "catalogo.fullname" . }} 8080:{{ .Values.service.port }}
+  curl http://localhost:8080/health

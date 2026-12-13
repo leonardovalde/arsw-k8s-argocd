@@ -1,0 +1,29 @@
+# Aplicación de ArgoCD para el entorno dev.
+# ArgoCD lee el chart helm/catalogo de la rama main y lo despliega en el
+# namespace catalogo-dev combinando values.yaml con values-dev.yaml.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: catalogo-dev
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io   # al borrar la Application, borra también sus recursos
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/leonardovalde/arsw-k8s-argocd.git
+    targetRevision: main
+    path: helm/catalogo
+    helm:
+      releaseName: catalogo
+      valueFiles:
+        - values-dev.yaml   # override del entorno sobre values.yaml
+  destination:
+    server: https://kubernetes.default.svc   # el mismo clúster donde corre ArgoCD
+    namespace: catalogo-dev
+  syncPolicy:
+    automated:
+      prune: true      # borra del clúster lo que se quite del repositorio
+      selfHeal: true   # revierte los cambios hechos a mano en el clúster
+    syncOptions:
+      - CreateNamespace=true

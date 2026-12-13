@@ -1,0 +1,12 @@
+# Variables de entorno de la aplicación, tomadas de los values del entorno
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "catalogo.fullname" . }}
+  labels:
+    {{- include "catalogo.labels" . | nindent 4 }}
+data:
+  APP_ENV: {{ .Values.app.entorno | quote }}
+  APP_VERSION: {{ .Values.image.tag | quote }}
+  LOG_LEVEL: {{ .Values.app.logLevel | quote }}
+  PORT: {{ .Values.containerPort | quote }}

@@ -1,0 +1,41 @@
+# Valores por defecto del chart.
+# Los archivos values-dev.yaml y values-prod.yaml solo sobrescriben lo que cambia
+# en cada entorno; ArgoCD combina este archivo con el del entorno.
+
+replicaCount: 1
+
+image:
+  repository: ghcr.io/leonardovalde/arsw-k8s-argocd
+  # El pipeline de GitHub Actions reemplaza este tag por el hash del commit
+  # en cada push a main; ese commit es el que ArgoCD detecta y despliega.
+  tag: "latest"
+  pullPolicy: IfNotPresent
+
+# Configuración de la aplicación; llega al contenedor como variables de entorno
+app:
+  entorno: local
+  logLevel: info
+
+containerPort: 3000
+
+service:
+  type: ClusterIP
+  port: 80
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 64Mi
+  limits:
+    cpu: 250m
+    memory: 192Mi
+
+# HorizontalPodAutoscaler; apagado por defecto y encendido en producción
+autoscaling:
+  enabled: false
+  minReplicas: 2
+  maxReplicas: 4
+  targetCPUUtilizationPercentage: 70
+
+probes:
+  path: /health

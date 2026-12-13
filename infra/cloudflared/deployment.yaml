@@ -1,0 +1,55 @@
+# Cloudflare Tunnel dentro del clúster: publica ArgoCD y el catálogo en internet
+# sin LoadBalancer ni IP pública. cloudflared abre una conexión saliente hacia
+# Cloudflare y las rutas públicas (hostname -> Service) se definen en el panel
+# de Cloudflare Zero Trust.
+#
+# El token del túnel NO está en el repositorio; se crea una sola vez a mano:
+#   kubectl -n cloudflared create secret generic cloudflared-token --from-literal=token=<TOKEN>
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: cloudflared
+  namespace: cloudflared
+  labels:
+    app: cloudflared
+spec:
+  replicas: 2   # dos conectores: si uno se reinicia, el túnel sigue arriba
+  selector:
+    matchLabels:
+      app: cloudflared
+  template:
+    metadata:
+      labels:
+        app: cloudflared
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+      containers:
+        - name: cloudflared
+          image: cloudflare/cloudflared:2025.11.1
+          args: ["tunnel", "--no-autoupdate", "--metrics", "0.0.0.0:2000", "run"]
+          env:
+            - name: TUNNEL_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: cloudflared-token
+                  key: token
+          livenessProbe:
+            httpGet:
+              path: /ready   # responde 200 cuando hay conexión con Cloudflare
+              port: 2000
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              cpu: 100m
+              memory: 128Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
