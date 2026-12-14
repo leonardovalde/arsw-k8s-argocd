@@ -8,8 +8,9 @@ export class ProductosService {
   private productos: Producto[] = [
     { id: 1, nombre: 'Audífonos inalámbricos', precio: 189900, stock: 25 },
     { id: 2, nombre: 'Lámpara LED de escritorio', precio: 79900, stock: 40 },
+    { id: 3, nombre: 'Mouse Inalambrico', precio: 120000, stock: 50 }
   ];
-  private siguienteId = 3;
+  private siguienteId = 4;
 
   create(dto: CreateProductoDto): Producto {
     const producto: Producto = {
