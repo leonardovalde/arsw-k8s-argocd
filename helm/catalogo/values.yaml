@@ -8,7 +8,7 @@ image:
   repository: ghcr.io/leonardovalde/arsw-k8s-argocd
   # El pipeline de GitHub Actions reemplaza este tag por el hash del commit
   # en cada push a main; ese commit es el que ArgoCD detecta y despliega.
-  tag: "162f62a"
+  tag: "cb6592c"
   pullPolicy: IfNotPresent
 
 # Configuración de la aplicación; llega al contenedor como variables de entorno
