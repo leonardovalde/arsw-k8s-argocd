@@ -31,7 +31,7 @@ describe('API ShopNova (e2e)', () => {
     return request(app.getHttpServer())
       .get('/productos')
       .expect(200)
-      .expect((res) => expect(res.body).toHaveLength(2));
+      .expect((res) => expect(res.body).toHaveLength(3));
   });
 
   it('POST /productos crea un producto y responde 201', () => {
@@ -39,7 +39,7 @@ describe('API ShopNova (e2e)', () => {
       .post('/productos')
       .send({ nombre: 'Mouse inalámbrico', precio: 59900, stock: 30 })
       .expect(201)
-      .expect((res) => expect(res.body.id).toBe(3));
+      .expect((res) => expect(res.body.id).toBe(4));
   });
 
   it('GET /productos/:id responde 404 si no existe', () => {
