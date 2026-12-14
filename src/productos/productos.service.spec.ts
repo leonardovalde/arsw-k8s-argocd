@@ -13,14 +13,14 @@ describe('ProductosService', () => {
     service = module.get<ProductosService>(ProductosService);
   });
 
-  it('inicia con los dos productos del catálogo', () => {
-    expect(service.findAll()).toHaveLength(2);
+  it('inicia con los tres productos del catálogo', () => {
+    expect(service.findAll()).toHaveLength(3);
   });
 
   it('crea un producto con un id nuevo y lo agrega al catálogo', () => {
     const creado = service.create({ nombre: 'Teclado mecánico', precio: 249900, stock: 10 });
 
-    expect(creado.id).toBe(3);
+    expect(creado.id).toBe(4);
     expect(service.findAll()).toContainEqual(creado);
   });
 
@@ -38,7 +38,7 @@ describe('ProductosService', () => {
   it('elimina un producto y deja de encontrarlo', () => {
     service.remove(2);
 
-    expect(service.findAll()).toHaveLength(1);
+    expect(service.findAll()).toHaveLength(2);
     expect(() => service.findOne(2)).toThrow(NotFoundException);
   });
 
